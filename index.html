@@ -1,0 +1,1290 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>サッカーPKシミュレーター</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet" />
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2rem; }
+      * { box-sizing: border-box; }
+      :root{
+        --bg:#edf3ea;
+        --surface:#ffffff;
+        --surface2:#e2eee0;
+        --ink:#152619;
+        --ink2:#4d6353;
+        --line:#c9dcc5;
+        --accent:#177245;
+        --accent-dark:#0f5a34;
+        --accent-soft:#dcefe2;
+        --red:#d92b2b;
+        --red-hud:#b91f1f;
+        --amber:#9c6500;
+        --blue:#1f639f;
+        --gray:#5c6d5a;
+        --chip:#ffffff;
+        color-scheme: light;
+      }
+      @media (prefers-color-scheme: dark){
+        :root{
+          --bg:#0b130d;
+          --surface:#14231a;
+          --surface2:#1a2d21;
+          --ink:#eaf5ec;
+          --ink2:#a9c2ad;
+          --line:#2a4430;
+          --accent:#43b06e;
+          --accent-dark:#43b06e;
+          --accent-soft:#1d3527;
+          --red:#ff5a4e;
+          --red-hud:#ff6f66;
+          --amber:#c98f1d;
+          --blue:#4a90c9;
+          --gray:#93a894;
+          --chip:#14231a;
+          color-scheme: dark;
+        }
+      }
+      html{ -webkit-text-size-adjust:100%; }
+      body{
+        margin:0; background:var(--bg); color:var(--ink);
+        font-family:"Noto Sans JP","Hiragino Kaku Gothic ProN",system-ui,sans-serif;
+        line-height:1.6;
+      }
+      .wrap{ max-width:1180px; margin:0 auto; padding:20px 16px 48px; }
+      h1{ font-size:clamp(26px,5.2vw,44px); font-weight:900; line-height:1.25; margin:6px 0 10px; letter-spacing:.01em; }
+      h1 .hl{ color:var(--accent-dark); }
+      .lead{ font-size:clamp(14px,2.4vw,17px); color:var(--ink2); margin:0 0 14px; max-width:48em; }
+      .factchips{ display:flex; flex-wrap:wrap; gap:8px; margin:0 0 20px; }
+      .factchips span{ background:var(--chip); border:1px solid var(--line); border-radius:999px; padding:7px 14px; font-size:13px; font-weight:700; }
+      .factchips b{ color:var(--accent-dark); font-variant-numeric:tabular-nums; }
+
+      .layout{ display:grid; grid-template-columns:minmax(0,1.08fr) minmax(300px,.92fr); gap:18px; align-items:start; }
+      @media (max-width:860px){ .layout{ grid-template-columns:1fr; } }
+      .card{ background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:16px; }
+      .card h2{ font-size:17px; font-weight:900; margin:0 0 4px; }
+      .card .sub{ font-size:13px; color:var(--ink2); margin:0 0 12px; }
+
+      /* ===== stage ===== */
+      .stage{ padding:12px; }
+      .stage-head{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; padding:2px 4px 10px; flex-wrap:wrap; }
+      .stage-head .aim{ font-size:15px; font-weight:700; }
+      .stage-head .aim b{ font-size:22px; font-variant-numeric:tabular-nums; }
+      .stage-head .theory{ font-size:13px; color:var(--ink2); }
+      .stage-head .theory b{ color:var(--red); font-size:16px; font-variant-numeric:tabular-nums; }
+
+      .pitch{
+        position:relative; width:100%; aspect-ratio: 16 / 10.6; border-radius:10px; overflow:hidden;
+        background: linear-gradient(#20303f 0 26%, #2e7d3b 26% 100%);
+      }
+      @media (prefers-color-scheme: dark){
+        .pitch{ background: linear-gradient(#101c26 0 26%, #256b33 26% 100%); }
+      }
+      .pitch::after{ /* pitch stripes */
+        content:""; position:absolute; left:0; right:0; top:26%; bottom:0;
+        background: repeating-linear-gradient(90deg, rgba(255,255,255,.05) 0 12.5%, transparent 12.5% 25%);
+        pointer-events:none;
+      }
+      .goalframe{
+        position:absolute; left:7%; right:7%; top:9%; height:62%;
+        border:7px solid #f4f6f2; border-bottom:none; border-radius:4px 4px 0 0;
+        background:
+          repeating-linear-gradient(0deg, rgba(255,255,255,.20) 0 2px, transparent 2px 18px),
+          repeating-linear-gradient(90deg, rgba(255,255,255,.20) 0 2px, transparent 2px 18px),
+          rgba(16,34,22,.38);
+        box-shadow: 0 0 0 2px rgba(0,0,0,.18);
+      }
+      .goalframe.netshake{ animation: netshake .45s ease; }
+      @keyframes netshake{ 0%{transform:translateX(0)} 25%{transform:translateX(-3px)} 55%{transform:translateX(3px)} 100%{transform:translateX(0)} }
+      .zonegrid{
+        position:absolute; inset:0; display:grid;
+        grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr);
+      }
+      .zonegrid button{
+        font:inherit; cursor:pointer; background:transparent; border:1px dashed rgba(255,255,255,.35);
+        color:#fff; font-size:14px; font-weight:900; padding:2px; min-height:0;
+        display:flex; align-items:flex-start; justify-content:flex-start;
+        text-shadow:0 1px 3px rgba(0,0,0,.6);
+      }
+      .zonegrid button span{ background:rgba(8,20,11,.88); border-radius:6px; padding:1px 7px; position:relative; z-index:5; }
+      .zonegrid button:nth-child(3n+2){ justify-content:flex-end; }
+      .zonegrid button.on{ background:rgba(217,43,43,.30); box-shadow: inset 0 0 0 3px #ff5147; }
+      .zonegrid button.on span{ background:#d92b2b; }
+      .crosshair{
+        position:absolute; width:18px; height:18px; margin:-9px 0 0 -9px; pointer-events:none; display:none; z-index:5;
+      }
+      .crosshair::before,.crosshair::after{ content:""; position:absolute; background:#ff5147; }
+      .crosshair::before{ left:50%; top:0; width:2px; height:100%; margin-left:-1px; }
+      .crosshair::after{ top:50%; left:0; height:2px; width:100%; margin-top:-1px; }
+      .crosshair i{ position:absolute; inset:4px; border:2px solid #ff5147; border-radius:50%; }
+
+      .keeper{
+        position:absolute; width:15%; aspect-ratio: 0.62; left:42.5%; top:33%;
+        z-index:4; pointer-events:none; opacity:.85;
+        transition: left .5s cubic-bezier(.2,.7,.3,1), top .5s cubic-bezier(.2,.7,.3,1), transform .5s cubic-bezier(.2,.7,.3,1);
+      }
+      .keeper svg{ width:100%; height:100%; display:block; filter: drop-shadow(0 3px 3px rgba(0,0,0,.35)); }
+      .ball{
+        position:absolute; width:7.5%; aspect-ratio:1; left:46.25%; top:86%; z-index:6; pointer-events:none;
+        transition: left .48s cubic-bezier(.25,.6,.35,1), top .48s cubic-bezier(.25,.6,.35,1), transform .48s cubic-bezier(.25,.6,.35,1), opacity .3s ease;
+      }
+      .ball svg{ width:100%; height:100%; display:block; filter: drop-shadow(0 4px 4px rgba(0,0,0,.35)); }
+      .ball.deflect{ transition: left .35s ease-out, top .35s ease-out, transform .35s ease-out; }
+      .dot{
+        position:absolute; width:11px; height:11px; margin:-5.5px 0 0 -5.5px; border-radius:50%;
+        border:1.5px solid rgba(255,255,255,.9); z-index:3; pointer-events:none;
+      }
+      .dot.goal{ background:#e5322d; } .dot.save{ background:#f2a007; } .dot.off{ background:#57a8e8; }
+      .verdict{
+        position:absolute; left:0; right:0; top:34%; z-index:8; text-align:center; pointer-events:none;
+        font-size:clamp(30px,7.5vw,52px); font-weight:900; letter-spacing:.06em; color:#fff;
+        text-shadow:0 3px 14px rgba(0,0,0,.55); opacity:0; transform:scale(.85);
+      }
+      .verdict.show{ opacity:1; transform:scale(1); transition:opacity .15s ease, transform .15s ease; }
+      .verdict.goal{ color:#ff6d66; } .verdict.save{ color:#ffc44d; } .verdict.off{ color:#9fd0f5; }
+      .pitch-cap{ font-size:13px; color:var(--ink2); margin:8px 4px 0; }
+      .lastkick{ min-height:3.2em; font-size:14px; margin:10px 4px 0; }
+      .lastkick b{ font-variant-numeric:tabular-nums; }
+      .lastkick .tag{ display:inline-block; font-weight:900; border-radius:6px; padding:0 8px; margin-right:6px; color:#fff; font-size:13px; }
+      .tag.goal{ background:var(--red); } .tag.save{ background:var(--amber); } .tag.off{ background:var(--blue); }
+
+      .legend{ display:flex; flex-wrap:wrap; gap:6px 16px; font-size:13px; color:var(--ink2); padding:8px 4px 0; }
+      .legend i{ display:inline-block; width:11px; height:11px; border-radius:50%; margin-right:5px; vertical-align:-1px; }
+      .actions{ display:grid; grid-template-columns:1.4fr 1fr 1fr; gap:8px; margin-top:12px; }
+      .actions button, .preset-row button{
+        font:inherit; cursor:pointer; border-radius:10px; border:1px solid var(--line);
+        background:var(--surface2); color:var(--ink); font-weight:700; min-height:48px; padding:8px 10px;
+      }
+      .actions button.primary{ background:var(--accent); border-color:var(--accent); color:#fff; font-size:17px; font-weight:900; }
+      .actions button:disabled{ opacity:.45; cursor:default; }
+      .actions .ghost{ grid-column:1 / -1; min-height:40px; font-size:13px; font-weight:500; background:transparent; }
+
+      /* ===== zone info / stats ===== */
+      .zone-info{ background:var(--accent-soft); border-radius:10px; padding:11px 13px; font-size:13.5px; margin-bottom:14px; }
+      .zone-info .big{ font-size:15px; font-weight:900; }
+      .zone-info b{ font-variant-numeric:tabular-nums; }
+      .kv{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:10px 0 2px; }
+      .kv div{ background:var(--surface); border:1px solid var(--line); border-radius:9px; padding:7px 6px; text-align:center; }
+      .kv .v{ font-size:19px; font-weight:900; font-variant-numeric:tabular-nums; line-height:1.2; }
+      .kv .k{ font-size:13px; color:var(--ink2); font-weight:700; }
+      .stat-grid{ display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin:4px 0 6px; }
+      @media (max-width:480px){ .stat-grid{ grid-template-columns:repeat(2,1fr); } }
+      .stat{ background:var(--surface2); border-radius:10px; padding:10px 8px; text-align:center; }
+      .stat .v{ font-size:clamp(22px,4.6vw,30px); font-weight:900; font-variant-numeric:tabular-nums; line-height:1.15; }
+      .stat .v.red{ color:var(--red); }
+      .stat .k{ font-size:13px; color:var(--ink2); font-weight:700; }
+      .vs-line{ font-size:13.5px; margin:8px 0 0; }
+      .vs-line b{ font-variant-numeric:tabular-nums; }
+      .bars{ margin-top:6px; }
+      .bar-row{ display:grid; grid-template-columns:64px 1fr 52px; align-items:center; gap:10px; margin:7px 0; font-size:13.5px; }
+      .bar-row .name{ font-weight:700; }
+      .bar-track{ background:var(--surface2); border-radius:6px; height:16px; overflow:hidden; }
+      .bar-fill{ height:100%; width:0%; border-radius:6px; transition:width .35s ease; }
+      .bar-row .pct{ text-align:right; font-variant-numeric:tabular-nums; font-weight:700; }
+
+      .lower{ display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-top:18px; }
+      @media (max-width:860px){ .lower{ grid-template-columns:1fr; } }
+      .full{ margin-top:18px; }
+      .preset-row{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+      @media (max-width:640px){ .preset-row{ grid-template-columns:1fr; } }
+      .preset-row button{ text-align:left; min-height:64px; line-height:1.45; }
+      .preset-row button b{ display:block; font-size:15px; }
+      .preset-row button span{ font-size:13px; color:var(--ink2); font-weight:500; }
+      .preset-row button.on{ border-color:var(--accent); background:var(--accent-soft); }
+
+      .heat{ display:grid; grid-template-columns:repeat(3,1fr); gap:6px; max-width:520px; }
+      .heat div{ border-radius:9px; padding:9px 6px 7px; text-align:center; color:#fff; }
+      .heat .zv{ font-size:clamp(19px,4.4vw,26px); font-weight:900; font-variant-numeric:tabular-nums; line-height:1.15; text-shadow:0 1px 3px rgba(0,0,0,.3); }
+      .heat .zk{ font-size:13px; font-weight:700; text-shadow:0 1px 3px rgba(0,0,0,.3); }
+      .heat .zm{ font-size:13px; font-variant-numeric:tabular-nums; }
+      .heat button{ font:inherit; cursor:pointer; border:2px solid transparent; border-radius:9px; padding:9px 6px 7px; text-align:center; color:#fff; min-height:44px; }
+      .heat button.on{ border-color:var(--ink); }
+
+      .tblwrap{ overflow-x:auto; }
+      table{ border-collapse:collapse; width:100%; font-size:13.5px; }
+      th, td{ padding:7px 9px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; overflow-wrap:anywhere; }
+      @media (max-width:640px){
+        table{ font-size:13px; }
+        th, td{ padding:6px 6px; }
+        td.num, th.num{ white-space:normal; }
+      }
+      th{ font-size:13px; color:var(--ink2); }
+      td.num, th.num{ text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+      tr.hl td{ background:var(--accent-soft); font-weight:700; }
+      .note{ font-size:13px; color:var(--ink2); }
+      .note p{ margin:0 0 8px; }
+      .note b{ color:var(--ink); }
+      footer{ margin-top:22px; font-size:13px; color:var(--ink2); }
+      footer a{ color:var(--accent-dark); }
+      footer p{ margin:0 0 6px; }
+      /* ===== challenge / share (added: viral single-function mode) ===== */
+      .challenge{ border:2px solid var(--accent); }
+      .challenge-top{ display:flex; gap:14px; align-items:center; flex-wrap:wrap; justify-content:space-between; }
+      .challenge-top h2{ font-size:clamp(20px,4.5vw,26px); margin:0; }
+      .challenge-top p{ margin:4px 0 0; font-size:14px; color:var(--ink2); max-width:34em; }
+      .btn-challenge{
+        font:inherit; cursor:pointer; border:none; border-radius:12px; background:var(--red); color:#fff;
+        font-weight:900; font-size:18px; min-height:60px; padding:14px 26px; flex:1 1 220px; max-width:340px;
+      }
+      .btn-challenge:disabled{ opacity:.5; }
+      .ch-progress{ display:none; margin-top:14px; }
+      .ch-progress.on{ display:block; }
+      .ch-dots{ display:flex; gap:8px; margin:6px 0; flex-wrap:wrap; }
+      .ch-dot{ width:52px; height:52px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:900; font-size:20px; background:var(--surface2); border:2px solid var(--line); color:var(--ink2); }
+      .ch-dot.next{ border-color:var(--red); color:var(--red); }
+      .ch-dot.goal{ background:var(--red); border-color:var(--red); color:#fff; }
+      .ch-dot.save{ background:var(--amber); border-color:var(--amber); color:#fff; font-size:13px; }
+      .ch-dot.off{ background:var(--blue); border-color:var(--blue); color:#fff; font-size:13px; }
+      .ch-meta{ display:flex; gap:16px; flex-wrap:wrap; font-size:15px; font-weight:700; }
+      .ch-meta b{ font-size:22px; font-variant-numeric:tabular-nums; }
+      .ch-meta .streak b{ color:var(--red); }
+      .pro-line{ margin-top:8px; font-size:14px; background:var(--accent-soft); border-radius:9px; padding:9px 12px; }
+      .pro-line b{ font-variant-numeric:tabular-nums; }
+      .result-panel{ display:none; margin-top:18px; border:2px solid var(--accent); }
+      .result-panel.on{ display:block; }
+      .result-panel h2{ font-size:clamp(22px,5vw,30px); }
+      .result-score{ font-size:clamp(40px,10vw,64px); font-weight:900; line-height:1.1; font-variant-numeric:tabular-nums; }
+      .result-score small{ font-size:.45em; color:var(--ink2); font-weight:700; }
+      .card-preview{ width:100%; max-width:520px; border-radius:12px; border:1px solid var(--line); display:block; margin:12px auto; }
+      .share-actions{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
+      @media (max-width:560px){ .share-actions{ grid-template-columns:1fr; } }
+      .share-actions button{
+        font:inherit; cursor:pointer; border-radius:12px; border:1px solid var(--line);
+        background:var(--surface2); color:var(--ink); font-weight:900; font-size:16px; min-height:58px; padding:12px;
+      }
+      .share-actions button.primary{ background:var(--accent); border-color:var(--accent); color:#fff; }
+      .share-actions button.rematch{ background:var(--red); border-color:var(--red); color:#fff; }
+      .share-msg{ font-size:13px; color:var(--ink2); min-height:1.4em; margin:8px 0 0; text-align:center; }
+      /* ===== game feel: HUD / flick / juice (priority fix) ===== */
+      .hud{
+        display:flex; flex-wrap:wrap; gap:8px; align-items:stretch; margin:0 0 10px;
+      }
+      .hud .hud-main{
+        flex:1 1 200px; background:var(--ink); color:#fff; border-radius:10px; padding:8px 14px;
+        font-weight:900; font-size:clamp(17px,4.4vw,22px); line-height:1.35; font-variant-numeric:tabular-nums;
+      }
+      .hud .hud-main small{ display:block; font-size:13px; font-weight:700; opacity:.85; }
+      .hud .hud-win{
+        flex:1 1 200px; background:var(--accent-soft); border:1px solid var(--line); border-radius:10px;
+        padding:8px 12px; font-size:13.5px; font-weight:700; line-height:1.5;
+      }
+      .hud .hud-win b{ color:var(--red-hud); }
+      .winline{ font-size:14px; margin:10px 0 0; line-height:1.7; }
+      .winline .chip-win{ display:inline-block; background:var(--red); color:#fff; font-weight:900; border-radius:6px; padding:1px 9px; margin-right:4px; }
+      .winline .chip-pro{ display:inline-block; background:var(--accent); color:#fff; font-weight:900; border-radius:6px; padding:1px 9px; margin-right:4px; }
+      .pitch{ touch-action:none; cursor:crosshair; }
+      .pitch .aimsvg{ position:absolute; inset:0; width:100%; height:100%; z-index:7; pointer-events:none; }
+      .flight-timer{
+        position:absolute; left:50%; top:2.5%; transform:translateX(-50%); z-index:9; pointer-events:none;
+        background:rgba(8,18,10,.82); color:#ffe9a8; border-radius:999px; padding:4px 16px;
+        font-weight:900; font-size:clamp(15px,4vw,20px); font-variant-numeric:tabular-nums; display:none; white-space:nowrap;
+      }
+      .flight-timer.on{ display:block; }
+      .flash{ position:absolute; inset:0; z-index:6; pointer-events:none; background:radial-gradient(circle at 50% 38%, rgba(255,255,255,.95), rgba(120,255,150,.35) 55%, transparent 75%); opacity:0; }
+      .flash.go{ animation:flashAnim .55s ease-out; }
+      @keyframes flashAnim{ 0%{opacity:0} 18%{opacity:1} 100%{opacity:0} }
+      .verdict.show{ animation:verdictPop .38s cubic-bezier(.2,1.6,.4,1); }
+      @keyframes verdictPop{ 0%{ transform:scale(.6); } 60%{ transform:scale(1.18); } 100%{ transform:scale(1); } }
+      .verdict{ font-size:clamp(38px,9.5vw,64px); }
+      .ball.caught{ transition:left .18s ease, top .18s ease, transform .18s ease; }
+      .ball.bounce{ transition:left .38s cubic-bezier(.3,.7,.5,1), top .38s cubic-bezier(.3,.9,.5,1.2), transform .38s ease, opacity .3s ease; }
+      .zonegrid button span small{ display:block; font-size:13px; font-weight:700; line-height:1.3; }
+      .aim-chip{
+        position:absolute; z-index:9; pointer-events:none; display:none; transform:translate(-50%,-130%);
+        background:rgba(8,18,10,.85); color:#fff; border-radius:8px; padding:3px 10px;
+        font-size:13px; font-weight:700; white-space:nowrap;
+      }
+      .aim-chip.on{ display:block; }
+      .aim-chip b{ color:#ffe9a8; font-variant-numeric:tabular-nums; }
+      .btn-sound{
+        font:inherit; cursor:pointer; border-radius:10px; border:1px solid var(--line);
+        background:var(--surface2); color:var(--ink); font-weight:700; min-height:48px; padding:8px 12px;
+      }
+      .howto{ font-size:14.5px; background:var(--accent-soft); border-radius:10px; padding:10px 13px; margin:0 0 12px; line-height:1.65; }
+      .howto b{ color:var(--accent-dark); }
+      .zone-desc{ font-size:14px; font-weight:700; background:var(--accent-soft); border-radius:8px; padding:8px 12px; margin:10px 4px 0; line-height:1.5; }
+      .below-goal{ margin:0 0 18px; }
+      details.fold{ margin-top:10px; }
+      details.fold > summary{ cursor:pointer; font-weight:900; font-size:14px; padding:8px 4px; min-height:2rem; }
+      .sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+      @media (prefers-reduced-motion: reduce){
+        .bar-fill{ transition:none; }
+        .keeper,.ball{ transition:none; }
+        .goalframe.netshake{ animation:none; }
+        .flash.go{ animation:none; }
+        .verdict.show{ animation:none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>PKは、<span class="hl">どこに蹴れば</span>いちばん入るのか。</h1>
+      <div class="layout">
+        <!-- ======== stage ======== -->
+        <section class="card stage" aria-label="ゴール">
+          <p class="howto">🎯 <b>蹴り方：ボールを狙いたい方向へフリック</b>（押さえてなぞり、離すとシュート）。</p>
+          <div class="hud" aria-label="現在のスコア">
+            <div class="hud-main"><span id="hudMain">まだ蹴っていません</span><small id="hudSub">5本チャレンジ：4本以上で勝利（プロ超え）／ 3本はあと一歩でプロ平均</small></div>
+            <div class="hud-win" id="hudWin">🏆 <b>勝ち方</b>：GKに止められず枠内に決める＝ゴール。プロの成功率は<b>74.2%</b>（5本中 約3.7本）。まずは<b>4本</b>を目指そう。</div>
+          </div>
+          <div class="stage-head">
+            <div class="aim">狙い <b id="headZone">左上</b></div>
+            <div class="theory">このゾーンの理論成功率 <b id="headTheory">—</b></div>
+          </div>
+          <div class="pitch" id="pitch">
+            <svg class="aimsvg" id="aimSvg" viewBox="0 0 100 66.25" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <marker id="aimHead" markerWidth="4" markerHeight="4" refX="2" refY="2" orient="auto">
+                  <path d="M0,0 L4,2 L0,4 Z" fill="#ff5147"></path>
+                </marker>
+              </defs>
+              <line id="aimLine" x1="50" y1="57" x2="50" y2="57" stroke="#ff5147" stroke-width="1.6" stroke-dasharray="3 2" marker-end="url(#aimHead)" style="display:none"></line>
+            </svg>
+            <div class="flash" id="flash"></div>
+            <div class="flight-timer" id="flightTimer">GKの判断時間 0.38秒</div>
+            <div class="aim-chip" id="aimChip"></div>
+            <div class="goalframe" id="goalframe">
+              <div class="zonegrid" id="zonegrid" role="group" aria-label="狙うゾーンを選ぶ"></div>
+              <div class="crosshair" id="crosshair"><i></i></div>
+            </div>
+            <div class="keeper" id="keeper" aria-hidden="true">
+              <svg viewBox="0 0 62 100">
+                <circle cx="31" cy="10" r="8" fill="#f2c14e"/>
+                <rect x="21" y="17" width="20" height="30" rx="6" fill="#f2c14e"/>
+                <rect x="2" y="20" width="19" height="7" rx="3.5" fill="#f2c14e" transform="rotate(18 21 23)"/>
+                <rect x="41" y="20" width="19" height="7" rx="3.5" fill="#f2c14e" transform="rotate(-18 41 23)"/>
+                <circle cx="4" cy="29" r="5" fill="#ffffff"/>
+                <circle cx="58" cy="29" r="5" fill="#ffffff"/>
+                <rect x="22" y="46" width="8" height="30" rx="3.5" fill="#20303f"/>
+                <rect x="32" y="46" width="8" height="30" rx="3.5" fill="#20303f"/>
+                <rect x="19" y="74" width="13" height="6" rx="3" fill="#11181f"/>
+                <rect x="30" y="74" width="13" height="6" rx="3" fill="#11181f"/>
+              </svg>
+            </div>
+            <div class="ball" id="ball" aria-hidden="true">
+              <svg viewBox="0 0 40 40">
+                <circle cx="20" cy="20" r="18" fill="#ffffff" stroke="#c8cdc8" stroke-width="1.5"/>
+                <polygon points="20,12 26,16.5 23.8,23.5 16.2,23.5 14,16.5" fill="#152619"/>
+                <circle cx="7" cy="10" r="3.4" fill="#152619"/>
+                <circle cx="33" cy="10" r="3.4" fill="#152619"/>
+                <circle cx="8" cy="31" r="3.4" fill="#152619"/>
+                <circle cx="32" cy="31" r="3.4" fill="#152619"/>
+              </svg>
+            </div>
+            <div class="verdict" id="verdict"></div>
+          </div>
+          <p class="zone-desc" id="zoneDesc" aria-live="polite"></p>
+          <p class="pitch-cap">ペナルティースポットはゴールラインから 11m ／ ゴールは幅 7.32m × 高さ 2.44m</p>
+          <p class="lastkick" id="lastKick">ボールをゴールへ向けて<b>フリック</b>すると蹴ります（マスをタップ＋「蹴る」ボタンでもOK）。キーパーは読みで飛ぶので、同じ狙いでも結果は毎回変わります。ボールが飛ぶ約0.38秒が、GKに残された判断時間です。</p>
+          <div class="legend">
+            <span><i style="background:#e5322d"></i>ゴール</span>
+            <span><i style="background:#f2a007"></i>セーブ</span>
+            <span><i style="background:#57a8e8"></i>枠外</span>
+            <span>点はこれまでの着弾位置</span>
+          </div>
+          <div class="actions">
+            <button type="button" class="primary" id="btnOne">⚽ 蹴る（1本）</button>
+            <button type="button" id="btn10">10本蹴る</button>
+            <button type="button" id="btn100">100本蹴る</button>
+            <button type="button" class="btn-sound" id="btnSound" aria-pressed="true">🔊 音 ON</button>
+            <button type="button" class="ghost" id="btnReset">結果をリセット</button>
+          </div>
+          <p class="sr" aria-live="polite" id="liveSummary"></p>
+        </section>
+
+        <!-- ======== info + stats ======== -->
+        <div>
+          <section class="card" aria-label="選んだゾーン">
+            <h2>選んだゾーン</h2>
+            <p class="sub">結果カードは、選んだゾーンだけの集計です。他のゾーンの成績は消えず、下の「ゾーン別の自分の成績」に残ります。</p>
+            <div class="zone-info" id="zoneInfo"></div>
+            <div class="heat" id="heat" role="group" aria-label="ゾーン別理論成功率"></div>
+            <p class="note" style="margin-top:10px">色が濃いゾーンほど理論成功率が高くなります。マスを押しても狙いを変えられます。</p>
+          </section>
+
+          <section class="card" style="margin-top:18px" aria-label="結果">
+            <h2>結果</h2>
+            <div class="stat-grid">
+              <div class="stat"><div class="v" id="stTry">0</div><div class="k">このゾーンで蹴った本数</div></div>
+              <div class="stat"><div class="v red" id="stGoal">0</div><div class="k">ゴール</div></div>
+              <div class="stat"><div class="v red" id="stRate">—</div><div class="k">成功率</div></div>
+              <div class="stat"><div class="v" id="stTheory">—</div><div class="k">このゾーンの理論値</div></div>
+            </div>
+            <p class="vs-line" id="vsLine">まだ蹴っていません。まずは1本蹴ってみてください。</p>
+            <div class="bars">
+              <div class="bar-row"><span class="name">ゴール</span><div class="bar-track"><div class="bar-fill" id="barGoal" style="background:var(--red)"></div></div><span class="pct" id="pctGoal">—</span></div>
+              <div class="bar-row"><span class="name">セーブ</span><div class="bar-track"><div class="bar-fill" id="barSave" style="background:var(--amber)"></div></div><span class="pct" id="pctSave">—</span></div>
+              <div class="bar-row"><span class="name">枠外</span><div class="bar-track"><div class="bar-fill" id="barOff" style="background:var(--blue)"></div></div><span class="pct" id="pctOff">—</span></div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <div class="below-goal">
+<div class="factchips" aria-label="実データの要点">
+        <span>全体の成功率 <b>74.2%</b>（1,557本）</span>
+        <span>上段で枠内に入れば <b>96本中94本</b>がゴール</span>
+        <span>キーパーが飛ぶのは <b>約94%</b></span>
+        <span>左右の中段は <b>61〜66%</b>で最低（真ん中・中段は別）</span>
+      </div>
+        <details class="fold"><summary>このシミュレーターについて（説明を開く）</summary>
+        <p class="lead">ゴールを9つのゾーンに分けて、狙いを選んで実際に蹴ってみるシミュレーター。上段はほぼ止められないが枠を外しやすく、中段はキーパーの手が届く——実データ1,557本が示す「狙いどころの正解」を、自分の手で確かめられます。</p>
+        </details>
+      </div>
+
+      <!-- ======== 5-kick challenge (viral mode) ======== -->
+            <section class="card challenge" aria-label="5本チャレンジ" style="margin-bottom:18px">
+              <div class="challenge-top">
+                <div>
+                  <h2>⚽ 5本チャレンジ ― 目的は「決める」こと</h2>
+                  <p><b>GKに止められず、枠内にシュートを決めればゴール。</b>それを5本のうち何本できるかを競います。蹴り方は、ボールを狙いたい方向へ<b>フリック（なぞって離す）</b>するだけ。</p>
+                  <p class="winline">
+                    <span class="chip-win">勝利</span>4本以上 ＝ プロ超え<br>
+                    <span class="chip-pro">あと一歩</span>3本 ＝ あと一歩でプロ平均（プロ実績74.2%＝5本中 約3.7本）<br>
+                    0〜2本は「GKに読まれた」。狙いを変えて再戦！
+                  </p>
+                </div>
+                <button type="button" class="btn-challenge" id="btnChallenge">▶ 5本チャレンジ開始</button>
+              </div>
+              <div class="ch-progress" id="chProgress">
+                <div class="ch-dots" id="chDots" aria-label="チャレンジの進行"></div>
+                <div class="ch-meta">
+                  <span>スコア <b id="chScore">0 / 5</b></span>
+                  <span class="streak">連続成功 <b id="chStreak">0</b> 本</span>
+                  <span id="chLeft">あと5本</span>
+                </div>
+                <div class="pro-line" id="chProLine">プロの実績成功率は <b>74.2%</b>（実データ1,557本）。5本なら平均3.7本が入る計算です。超えられるか？</div>
+              </div>
+            </section>
+      
+            <!-- ======== result / share card ======== -->
+            <section class="card result-panel" id="resultPanel" aria-label="チャレンジ結果">
+              <h2>結果発表</h2>
+              <div class="result-score"><span id="resScore">0</span><small> / 5 ゴール</small></div>
+              <p class="pro-line" id="resProLine" style="margin-top:4px"></p>
+              <p style="font-size:15px;margin:8px 0 0">GKの判断可能時間は約0.38秒しかない——その一瞬の読み合いを、あなたは制しました。</p>
+              <img class="card-preview" id="cardPreview" alt="PKチャレンジ結果シェアカード（スコア、狙ったゾーン分布、プロ実績74.2%との対比入り）" />
+              <canvas id="shareCanvas" width="1080" height="1080" style="display:none"></canvas>
+              <div class="share-actions">
+                <button type="button" class="primary" id="btnShare">📤 画像を保存 / 共有</button>
+                <button type="button" id="btnCopyText">📋 シェア文をコピー</button>
+                <button type="button" class="rematch" id="btnRematch">↻ ワンタップ再戦（もう5本）</button>
+                <button type="button" id="btnFree">自由に蹴るモードへ</button>
+              </div>
+              <p class="share-msg" id="shareMsg" aria-live="polite"></p>
+            </section>
+
+      <div class="lower">
+        <section class="card" aria-label="ゾーン別の自分の成績">
+          <h2>ゾーン別の自分の成績</h2>
+          <p class="sub">狙ったゾーンごとに、これまでの全試行を集計します（リセットで消えます）。理論値と見比べてください。</p>
+          <div class="heat" id="myHeat"></div>
+          <p class="note" id="myNote" style="margin-top:10px">まだデータがありません。いろいろなゾーンで蹴ると、ここに自分の傾向が出ます。</p>
+        </section>
+
+        <section class="card" aria-label="お題">
+          <h2>お題で蹴る</h2>
+          <p class="sub">実データの「発見」を確かめるための狙いプリセットです。</p>
+          <div class="preset-row">
+            <button type="button" data-zone="TC"><b>上段真ん中という穴</b><span>キーパーは左右に飛ぶので、上段の真ん中はほぼ止められない。ただし枠を外すリスクは？</span></button>
+            <button type="button" data-zone="MC"><b>真ん中に残る罠</b><span>キーパーが中央に残るのは約6%だけ。それでも真ん中が一番安全とは限らない理由を体感。</span></button>
+            <button type="button" data-zone="ML"><b>左右の中段は鬼門</b><span>左右の中段は成功率61〜66%で最低。キーパーの手の高さに蹴るとどうなるか、100本で確認。</span></button>
+          </div>
+        </section>
+      </div>
+
+      <section class="card full" aria-label="出典データ表">
+        <h2>出典データ表 ― 実データではこうなっている</h2>
+        <p class="sub">シミュレーターの数字は、すべてこの表の傾向に合わせて調整しています。推測で作った数字は「シミュレーション上の仮定」として次節に分けて明記します。</p>
+        <details class="fold"><summary>出典データ表と補足を開く</summary>
+        <div class="tblwrap">
+          <table>
+            <thead><tr><th>項目</th><th class="num">値</th><th>出典</th></tr></thead>
+            <tbody>
+              <tr class="hl"><td>全体の成功率（ゴールになった割合）</td><td class="num">74.2%</td><td>StatsBomb Open Data のペナルティ1,557本の公開分析</td></tr>
+              <tr><td>左右別：左</td><td class="num">72.8%</td><td>同上</td></tr>
+              <tr><td>左右別：中央</td><td class="num">76.4%</td><td>同上</td></tr>
+              <tr><td>左右別：右</td><td class="num">75.5%</td><td>同上</td></tr>
+              <tr><td>高さ別：低いシュート</td><td class="num">約72%</td><td>同上（枠外れを失敗に含めた値）</td></tr>
+              <tr><td>高さ別：高いシュート</td><td class="num">約80%</td><td>同上（枠外れを失敗に含めた値）</td></tr>
+              <tr><td>下隅の外側1ヤード（ポスト際）</td><td class="num">86〜91%</td><td>同上</td></tr>
+              <tr><td>下隅のその1ヤード内側</td><td class="num">64〜69%</td><td>同上（キーパーのダイブが届く範囲）</td></tr>
+              <tr><td>上段で枠内に入ったボール</td><td class="num">96本中94本がゴール</td><td>同上</td></tr>
+              <tr><td>左右の中段（すね〜腰の高さ）の成功率</td><td class="num">61〜66%</td><td>同上（左右の中段が最低。真ん中・中段は別扱い）</td></tr>
+              <tr><td>ゴール上段へのシュートが止められた本数</td><td class="num">0本</td><td>Bar-Eli &amp; Azar らの研究（トップレベル311本）</td></tr>
+              <tr><td>キーパーが左右へ飛ぶ割合（中央に残るのは約6%）</td><td class="num">約94%</td><td>同上</td></tr>
+              <tr><td>真ん中へのシュートの成功率</td><td class="num">81.0%</td><td>Chiappori, Levitt &amp; Groseclose（仏伊トップリーグ459本）</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note" style="margin-top:10px">距離と大きさ：ペナルティースポットはゴールラインから11m、ゴールは幅7.32m×高さ2.44m（サッカー競技規則）。ボールが100km/hで飛べば11mを約0.40秒で進む計算（11 ÷ 27.8m/s）で、キーパーがボールを見てから反応して隅まで届く時間はないため、先読みで飛ぶのが前提になります。</p>
+        </details>
+      </section>
+
+      <section class="card full" aria-label="シミュレーション上の仮定と実測チェック">
+        <h2>シミュレーション上の仮定と実測チェック</h2>
+        <p class="sub">ゾーンごとの「枠を外す確率」と「枠内でも止められる確率」は、上の実データ表の傾向に合うように置いた<b>シミュレーション上の仮定</b>です（実測値そのものではありません）。キーパーは左47%／中央に残る6%／右47%で動きます。実測では飛ぶ割合が約94%（Bar-Eli &amp; Azarら）で、本シミュレーターは左右を均等に分けた仮定に丸めています。</p>
+        <details class="fold"><summary>仮定の表と実測チェックを開く</summary>
+        <div class="tblwrap">
+          <table>
+            <thead><tr><th>ゾーン</th><th class="num">枠を外す確率</th><th class="num">止められる確率</th><th class="num">理論成功率</th></tr></thead>
+            <tbody id="assumpBody"></tbody>
+          </table>
+        </div>
+        <div class="tblwrap" style="margin-top:14px">
+          <table>
+            <thead><tr><th>実測チェック（大量試行したときの理論値 vs 実データ）</th><th class="num">シミュレーター理論値</th><th class="num">実データ</th></tr></thead>
+            <tbody>
+              <tr><td>全体（9ゾーン平均）</td><td class="num" id="chkAll">—</td><td class="num">74.2%</td></tr>
+              <tr><td>上段の平均</td><td class="num" id="chkTop">—</td><td class="num">約80%（高いシュート）</td></tr>
+              <tr><td>中段の平均</td><td class="num" id="chkMid">—</td><td class="num">61〜66%</td></tr>
+              <tr><td>下段の平均</td><td class="num" id="chkLow">—</td><td class="num">約72%（低いシュート）</td></tr>
+              <tr><td>中央列の平均</td><td class="num" id="chkCenter">—</td><td class="num">76.4%（StatsBomb）／81.0%（Chiapporiら）</td></tr>
+              <tr><td>左列・右列の平均</td><td class="num" id="chkSide">—</td><td class="num">左72.8%／右75.5%</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note" style="margin-top:10px">「枠内でも止められる確率」は、キーパーの動き（左47%／中央6%／右47%）で加重平均した値です。理論成功率は「（1 − 枠を外す確率）×（1 − 止められる確率）」で計算した値で、実際に100本蹴れば近い値に寄ります（本数が少ないうちはブレます）。左右は対称の仮定なので、左列と右列の理論値は同じになります。キーパーが同じ側へ飛んだ場合の止める確率はゾーンごとに変えてあり、中段の両サイドが最も高く（68%）、上段は最大でも20%（上段真ん中で中央に残った場合）までしか届かない設定です——「上段は止められにくい」という実データの傾向の再現です。</p>
+        </details>
+      </section>
+
+      <footer>
+        <details class="fold"><summary>出典リンクを開く</summary>
+        <p>データ出典：StatsBomb Open Data のペナルティ1,557本の集計（<a href="https://contextflo.com/blog/penalty-kick-game-theory" target="_blank" rel="noopener">公開分析</a>）。Bar-Eli, Azar ほか「Action bias among elite soccer goalkeepers」（<a href="https://mpra.ub.uni-muenchen.de/4477/1/MPRA_paper_4477.pdf;urn=RePEc:pra:mprapa:4477" target="_blank" rel="noopener">MPRA Paper 4477</a>、トップレベル311本）。Chiappori, Levitt &amp; Groseclose「Testing Mixed-Strategy Equilibria When Players Are Heterogeneous: The Case of Penalty Kicks in Soccer」（American Economic Review, 2002、<a href="https://1.618034.com/blog-data/pdfs/references/chiappori+levitt+groseclose-american-economic-review-2002A.pdf" target="_blank" rel="noopener">PDF</a>、仏伊トップリーグ459本）。</p>
+        </details>
+        <p>図解スポーツのシミュレーター第2弾（第1弾はパットシミュレーター）。表示される自分の成績は、このページで蹴ったシミュレーション結果であり、実在選手の実績ではありません。</p>
+      </footer>
+    </div>
+
+    <script>
+    (function(){
+      "use strict";
+      var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      var $ = function(id){ return document.getElementById(id); };
+
+      /* ===== model: simulation assumptions (see assumptions table) =====
+         keeper: L 47% / stay 6% / R 47%  (dives ~94%, per Bar-Eli & Azar)
+         save[k]: % saved when on target, by keeper action L/C/R          */
+      var KEEPER_P = { L:0.47, C:0.06, R:0.47 };
+      var ZONES = [
+        { id:"TL", name:"左上", col:0, row:0, off:18, save:{L:8,  C:1,  R:1},
+          hint:"上段で枠内に入ったボールは96本中94本がゴール。ただしポスト際は枠を外すリスクも最大級です。" },
+        { id:"TC", name:"上段真ん中", col:1, row:0, off:14, save:{L:4, C:20, R:4},
+          hint:"キーパーは左右へ飛ぶので、上段の真ん中はほぼ止められません。ネックはバーを越える枠外リスク。" },
+        { id:"TR", name:"右上", col:2, row:0, off:18, save:{L:1,  C:1,  R:8},
+          hint:"上段で枠内に入ったボールは96本中94本がゴール。ただしポスト際は枠を外すリスクも最大級です。" },
+        { id:"ML", name:"左・中段", col:0, row:1, off:8,  save:{L:68, C:3,  R:1},
+          hint:"左右の中段は成功率61〜66%で最低クラス。キーパーの手がちょうど届く高さで、同サイドに飛ばれると止められます。" },
+        { id:"MC", name:"真ん中・中段", col:1, row:1, off:5,  save:{L:20, C:65, R:20},
+          hint:"キーパーが中央に残るのは約6%。飛んでくれれば決まりますが、飛び出し始めの体や、残られた場合のキャッチが壁になります。" },
+        { id:"MR", name:"右・中段", col:2, row:1, off:8,  save:{L:1,  C:3,  R:68},
+          hint:"左右の中段は成功率61〜66%で最低クラス。キーパーの手がちょうど届く高さで、同サイドに飛ばれると止められます。" },
+        { id:"BL", name:"左下", col:0, row:2, off:10, save:{L:38, C:2,  R:1},
+          hint:"下隅のポスト際は86〜91%と高確率。ただし本シミュレーターの左下ゾーンは内側寄りも含むため、理論値はそれより低めです。" },
+        { id:"BC", name:"下段真ん中", col:1, row:2, off:4,  save:{L:18, C:60, R:18},
+          hint:"枠を外すリスクは最小。ただしキーパーが飛んでも脚に引っかかることがあり、残られるとほぼ止められます。" },
+        { id:"BR", name:"右下", col:2, row:2, off:10, save:{L:1,  C:2,  R:38},
+          hint:"下隅のポスト際は86〜91%と高確率。ただし本シミュレーターの右下ゾーンは内側寄りも含むため、理論値はそれより低めです。" }
+      ];
+      var ZONE_DESC = {
+        TL:"上段は枠内に入ればほぼ決まる。枠外リスクに注意",
+        TC:"GKは左右へ飛ぶので、上段の真ん中は穴",
+        TR:"上段は枠内に入ればほぼ決まる。枠外リスクに注意",
+        ML:"GKの手が届く高さ。最も止められやすい段",
+        MC:"GKが中央に残るのは約6%。残られると止まる",
+        MR:"GKの手が届く高さ。最も止められやすい段",
+        BL:"ポスト際は高確率。同サイドに飛ばれると届く",
+        BC:"枠外リスクは最小。GKの脚に引っかかることも",
+        BR:"ポスト際は高確率。同サイドに飛ばれると届く"
+      };
+      function zoneById(id){ for (var i=0;i<ZONES.length;i++) if (ZONES[i].id===id) return ZONES[i]; return ZONES[0]; }
+      function saveAvg(z){ return KEEPER_P.L*z.save.L + KEEPER_P.C*z.save.C + KEEPER_P.R*z.save.R; }
+      function theory(z){ return (100 - z.off) * (100 - saveAvg(z)) / 100; }
+      /* risk / return label shown BEFORE kicking, derived from the model values */
+      function riskLabel(z){
+        if (z.row === 1 && z.col !== 1) return "鬼門：GKの手が届く";
+        if (z.col === 1 && z.row === 0) return "穴：GKは左右へ飛ぶ";
+        if (z.col === 1) return "安全寄り：でもGKに残られると止まる";
+        if (z.row === 0) return "隅：決まればほぼ入る／枠外リスク大";
+        return "隅：高確率／同サイドに飛ばれると届く";
+      }
+
+      var S = { zone: zoneById("TL") };
+      var results = [];        /* {zone, outcome:'goal'|'save'|'off', keeper:'L'|'C'|'R', x, y} x/y in pitch % */
+      var perZone = {};        /* zoneId -> {n, goal} */
+      var busy = false;
+
+      /* ===== geometry: goal frame inside pitch (percent of pitch) ===== */
+      var GX0 = 7, GX1 = 93, GY0 = 9, GY1 = 71; /* goalframe top 9%, height 62% */
+      function cellRect(z){
+        var w = (GX1-GX0)/3, h = (GY1-GY0)/3;
+        return { x0: GX0 + z.col*w, x1: GX0 + (z.col+1)*w, y0: GY0 + z.row*h, y1: GY0 + (z.row+1)*h };
+      }
+      function landingPoint(z, outcome, keeper){
+        var r = cellRect(z), mx, my;
+        if (outcome === "off"){
+          if (z.row === 0 || z.col === 1 && Math.random() < 0.7){
+            /* over the bar */
+            mx = r.x0 + Math.random()*(r.x1-r.x0);
+            my = 1.5 + Math.random()*5.5;
+          } else if (z.col === 0){
+            mx = 1 + Math.random()*4.5; my = r.y0 + Math.random()*(r.y1-r.y0);
+          } else if (z.col === 2){
+            mx = 94.5 + Math.random()*4.5; my = r.y0 + Math.random()*(r.y1-r.y0);
+          } else {
+            mx = r.x0 + Math.random()*(r.x1-r.x0); my = 1.5 + Math.random()*5.5;
+          }
+          return [mx, my];
+        }
+        var padX = (r.x1-r.x0)*0.18, padY = (r.y1-r.y0)*0.18;
+        mx = r.x0 + padX + Math.random()*((r.x1-r.x0) - 2*padX);
+        my = r.y0 + padY + Math.random()*((r.y1-r.y0) - 2*padY);
+        return [mx, my];
+      }
+      function pickKeeper(){
+        var r = Math.random();
+        if (r < KEEPER_P.L) return "L";
+        if (r < KEEPER_P.L + KEEPER_P.C) return "C";
+        return "R";
+      }
+      function kickOnce(){
+        var z = S.zone, keeper = pickKeeper(), outcome;
+        if (Math.random()*100 < z.off) outcome = "off";
+        else if (Math.random()*100 < z.save[keeper]) outcome = "save";
+        else outcome = "goal";
+        var pt = landingPoint(z, outcome, keeper);
+        return { zone:z, outcome:outcome, keeper:keeper, x:pt[0], y:pt[1] };
+      }
+
+      /* ===== DOM refs ===== */
+      var pitch = $("pitch"), goalframe = $("goalframe"), keeperEl = $("keeper"),
+          ballEl = $("ball"), verdictEl = $("verdict"), crosshair = $("crosshair");
+
+      /* zone grid buttons on the goal */
+      var grid = $("zonegrid");
+      ZONES.forEach(function(z){
+        var b = document.createElement("button");
+        b.type = "button"; b.setAttribute("data-zone", z.id);
+        b.setAttribute("aria-label", z.name + "を狙う（理論成功率" + theory(z).toFixed(1) + "%）");
+        b.innerHTML = "<span>" + z.name + "<small>成功率 " + theory(z).toFixed(0) + "%</small></span>";
+        b.addEventListener("click", function(){ selectZone(z.id, true); });
+        grid.appendChild(b);
+      });
+      /* heat selector */
+      var heat = $("heat");
+      ZONES.forEach(function(z){
+        var t = theory(z);
+        var b = document.createElement("button");
+        b.type = "button"; b.setAttribute("data-zone", z.id);
+        b.style.background = heatColor(t);
+        b.innerHTML = '<div class="zk">' + z.name + '</div><div class="zv">' + t.toFixed(1) + '%</div><div class="zm">理論成功率</div>';
+        b.addEventListener("click", function(){ selectZone(z.id, true); });
+        heat.appendChild(b);
+      });
+      function heatColor(t){
+        if (t >= 78) return "#0e5a33";
+        if (t >= 74) return "#176b34";
+        if (t >= 68) return "#5f7210";
+        return "#8a5a00";
+      }
+
+      function placeCrosshair(){
+        var r = cellRect(S.zone);
+        crosshair.style.display = "block";
+        /* crosshair is positioned inside goalframe: convert pitch% to frame% */
+        var fx = ((r.x0 + r.x1)/2 - GX0) / (GX1-GX0) * 100;
+        var fy = ((r.y0 + r.y1)/2 - GY0) / (GY1-GY0) * 100;
+        crosshair.style.left = fx + "%";
+        crosshair.style.top = fy + "%";
+      }
+      function keeperHome(){
+        keeperEl.style.left = "42.5%"; keeperEl.style.top = "33%"; keeperEl.style.transform = "rotate(0deg)";
+        ballEl.style.left = "46.25%"; ballEl.style.top = "86%"; ballEl.style.transform = "scale(1)";
+        ballEl.style.opacity = "1"; ballEl.classList.remove("deflect","caught","bounce");
+      }
+      function keeperPose(res){
+        var z = res.zone, k = res.keeper;
+        var left, top, rot = 0;
+        if (k === "C"){ left = 42.5; top = z.row === 0 ? 25 : 33; }
+        else {
+          var colX = k === "L" ? 13 : 72;
+          left = colX;
+          top = z.row === 0 && res.outcome !== "goal" ? 20 : (z.row === 0 ? 24 : z.row === 2 ? 37 : 31);
+          if (res.outcome === "goal" || ((k === "L" && z.col !== 0) || (k === "R" && z.col !== 2))) {
+            /* keeper dives to his column regardless of ball row when wrong / beaten */
+            top = 33;
+          }
+          rot = k === "L" ? -62 : 62;
+          if (z.row === 2 && ((k === "L" && z.col === 0) || (k === "R" && z.col === 2))) rot = (k === "L" ? -38 : 38);
+        }
+        keeperEl.style.left = left + "%";
+        keeperEl.style.top = top + "%";
+        keeperEl.style.transform = "rotate(" + rot + "deg)";
+      }
+
+      /* ===== stats ===== */
+      function record(res){
+        results.push(res);
+        var pz = perZone[res.zone.id] || (perZone[res.zone.id] = { n:0, goal:0 });
+        pz.n++; if (res.outcome === "goal") pz.goal++;
+        addDot(res);
+        updateStats(); renderMyHeat();
+      }
+      function addDot(res){
+        var d = document.createElement("div");
+        d.className = "dot " + res.outcome;
+        d.style.left = res.x + "%"; d.style.top = res.y + "%";
+        pitch.appendChild(d);
+      }
+      function fmt1(v){ return v.toFixed(1) + "%"; }
+      function updateStats(){
+        var n = results.length, g = 0, sv = 0, of = 0, i;
+        var zn = 0, zg = 0;
+        for (i=0;i<n;i++){
+          if (results[i].outcome === "goal") g++;
+          else if (results[i].outcome === "save") sv++;
+          else of++;
+          if (results[i].zone.id === S.zone.id){ zn++; if (results[i].outcome === "goal") zg++; }
+        }
+        $("stTry").textContent = zn;
+        $("stGoal").textContent = zg;
+        $("stRate").textContent = zn ? Math.round(zg/zn*100) + "%" : "—";
+        $("stTheory").textContent = fmt1(theory(S.zone));
+        function bar(id, pid, c){
+          var pct = zn && results.length ? 0 : 0;
+          /* bars show current-zone breakdown */
+          var cg = 0, cs = 0, co = 0;
+          for (var j=0;j<n;j++){ if (results[j].zone.id !== S.zone.id) continue;
+            if (results[j].outcome === "goal") cg++; else if (results[j].outcome === "save") cs++; else co++; }
+          var v = id === "barGoal" ? cg : id === "barSave" ? cs : co;
+          pct = zn ? Math.round(v/zn*100) : 0;
+          $(id).style.width = pct + "%";
+          $(pid).textContent = zn ? pct + "%" : "—";
+        }
+        bar("barGoal","pctGoal"); bar("barSave","pctSave"); bar("barOff","pctOff");
+        if (zn >= 30){
+          var mine = zg/zn*100, th = theory(S.zone);
+          var diff = mine - th;
+          $("vsLine").innerHTML = "このゾーンの理論値は <b>" + fmt1(th) + "</b>、あなたの成績は <b>" + Math.round(mine) + "%</b>（" +
+            (Math.abs(diff) < 6 ? "理論値どおりの範囲です" : diff > 0 ? "理論値より上振れ中です" : "理論値より下振れ中です") +
+            "）。全体の実データ成功率は <b>74.2%</b> です。";
+        } else if (zn > 0){
+          $("vsLine").innerHTML = "このゾーンでは <b>" + zn + "本中" + zg + "本</b> ゴール。30本以上蹴ると理論値（" + fmt1(theory(S.zone)) + "）と比べられます。";
+        } else if (n > 0){
+          $("vsLine").textContent = "このゾーンではまだ蹴っていません（他のゾーンの成績は下の「ゾーン別の自分の成績」に残っています）。";
+        } else {
+          $("vsLine").textContent = "まだ蹴っていません。まずは1本蹴ってみてください。";
+        }
+        $("liveSummary").textContent = n ? ("合計" + n + "本中" + g + "本ゴール") : "";
+        if (typeof updateHUD === "function") updateHUD();
+      }
+      function renderMyHeat(){
+        var mh = $("myHeat"); mh.innerHTML = "";
+        var any = false;
+        ZONES.forEach(function(z){
+          var pz = perZone[z.id];
+          var d = document.createElement("div");
+          if (pz && pz.n){
+            any = true;
+            var rate = pz.goal/pz.n*100;
+            d.style.background = heatColor(rate);
+            d.innerHTML = '<div class="zk">' + z.name + '</div><div class="zv">' + Math.round(rate) + '%</div><div class="zm">' + pz.n + '本中' + pz.goal + '本ゴール</div>';
+          } else {
+            d.style.background = "#5c6d5a";
+            d.innerHTML = '<div class="zk">' + z.name + '</div><div class="zv">—</div><div class="zm">未挑戦</div>';
+          }
+          mh.appendChild(d);
+        });
+        $("myNote").textContent = any
+          ? "本数が少ないゾーンは偶然に左右されます。理論値との差が縮まるのは30本を超えたあたりからです。"
+          : "まだデータがありません。いろいろなゾーンで蹴ると、ここに自分の傾向が出ます。";
+      }
+
+      /* ===== selection ===== */
+      function refreshZoneUI(){
+        var z = S.zone;
+        $("headZone").textContent = z.name;
+        var zd = $("zoneDesc"); if (zd) zd.textContent = "選択中：" + z.name + " ― " + (ZONE_DESC[z.id] || "");
+        $("headTheory").textContent = fmt1(theory(z));
+        $("zoneInfo").innerHTML =
+          '<span class="big">' + z.name + '</span> ― ' + z.hint +
+          '<div class="kv">' +
+          '<div><div class="v">' + fmt1(theory(z)) + '</div><div class="k">理論成功率</div></div>' +
+          '<div><div class="v">' + z.off + '%</div><div class="k">枠を外す確率（仮定）</div></div>' +
+          '<div><div class="v">' + fmt1(saveAvg(z)) + '</div><div class="k">枠内でも止められる確率（仮定）</div></div>' +
+          '</div>';
+        var kids = grid.children, i;
+        for (i=0;i<kids.length;i++) kids[i].classList.toggle("on", kids[i].getAttribute("data-zone") === z.id);
+        var hk = heat.children;
+        for (i=0;i<hk.length;i++) hk[i].classList.toggle("on", hk[i].getAttribute("data-zone") === z.id);
+        document.querySelectorAll("[data-zone].preset, .preset-row button").forEach(function(b){
+          b.classList.toggle("on", b.getAttribute("data-zone") === z.id);
+        });
+        placeCrosshair();
+        updateStats();
+      }
+      function selectZone(id, resetView){
+        S.zone = zoneById(id);
+        if (resetView){ keeperHome(); verdictEl.className = "verdict"; }
+        refreshZoneUI();
+      }
+      document.querySelectorAll(".preset-row button").forEach(function(btn){
+        btn.addEventListener("click", function(){ selectZone(btn.getAttribute("data-zone"), true); });
+      });
+
+      /* ===== sound (Web Audio, synthesized, no files) + vibration ===== */
+      var AC = null, soundOn = true;
+      function audio(){
+        if (!soundOn) return null;
+        try {
+          if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+          if (AC.state === "suspended") AC.resume();
+          return AC;
+        } catch(e){ return null; }
+      }
+      function tone(freq, t0, dur, type, vol, slideTo){
+        var ac = audio(); if (!ac) return;
+        var o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + t0;
+        o.type = type || "sine"; o.frequency.setValueAtTime(freq, t);
+        if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(vol || 0.15, t + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur + 0.05);
+      }
+      function noiseBurst(t0, dur, vol, freq){
+        var ac = audio(); if (!ac) return;
+        var len = Math.max(1, Math.floor(ac.sampleRate * dur));
+        var buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0), i;
+        for (i=0;i<len;i++) d[i] = (Math.random()*2-1) * (1 - i/len);
+        var src = ac.createBufferSource(); src.buffer = buf;
+        var f = ac.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = freq || 1200; f.Q.value = 0.8;
+        var g = ac.createGain(); g.gain.value = vol || 0.2;
+        src.connect(f); f.connect(g); g.connect(ac.destination);
+        src.start(ac.currentTime + t0);
+      }
+      function sndKick(){ noiseBurst(0, 0.09, 0.5, 300); tone(120, 0, 0.1, "sine", 0.35, 55); }
+      function sndGoal(){ noiseBurst(0, 0.7, 0.16, 1600); tone(523,0,0.14,"triangle",0.16); tone(659,0.1,0.14,"triangle",0.16); tone(784,0.2,0.3,"triangle",0.2); noiseBurst(0.15, 0.8, 0.1, 2200); }
+      function sndSave(){ noiseBurst(0, 0.14, 0.4, 500); tone(220, 0, 0.22, "sine", 0.25, 110); }
+      function sndOff(){ tone(2400, 0, 0.28, "square", 0.06, 1800); noiseBurst(0.02, 0.1, 0.2, 900); }
+      function sndWhistle(){ tone(2350, 0, 0.16, "square", 0.07); tone(2350, 0.22, 0.3, "square", 0.07); }
+      function buzz(pattern){ try { if (navigator.vibrate) navigator.vibrate(pattern); } catch(e){} }
+      $("btnSound").addEventListener("click", function(){
+        soundOn = !soundOn;
+        this.textContent = soundOn ? "🔊 音 ON" : "🔇 音 OFF";
+        this.setAttribute("aria-pressed", soundOn ? "true" : "false");
+        if (soundOn) sndKick();
+      });
+
+      /* ===== HUD (always-visible score / win line) ===== */
+      function updateHUD(){
+        var main = $("hudMain"), sub = $("hudSub"), win = $("hudWin");
+        if (typeof CH !== "undefined" && (CH.active || CH.kicks.length)){
+          var n = CH.kicks.length, g = chGoals();
+          var cur = CH.active ? Math.min(n+1, 5) : 5;
+          main.innerHTML = CH.active
+            ? ("⚽ " + cur + "本目 ／ 決めた " + g + "本 ・ 残り " + (5-n) + "本")
+            : ("🏁 結果：5本中 " + g + "本ゴール");
+          var need = 4 - g, left = 5 - n;
+          sub.textContent = CH.active
+            ? (need <= 0 ? "勝利ライン（4本）到達！このまま5本目へ" : left >= need ? "あと " + need + " 本決めれば勝利（4本＝プロ超え）" : "勝利ラインには届かないが、3本＝あと一歩でプロ平均を狙おう")
+            : (g >= 4 ? "勝利！プロ超え（プロ実績74.2%）" : g === 3 ? "あと一歩でプロ平均（約3.7本）" : "プロ平均は約3.7本。再戦で狙いを変えよう");
+          win.innerHTML = "連続成功 <b>" + CH.streak + "本</b>（最高 " + CH.best + "本）｜ プロ実績 <b>74.2%</b> ＝ 5本中 約3.7本";
+        } else {
+          var tn = results.length, tg = 0, i;
+          for (i=0;i<tn;i++) if (results[i].outcome === "goal") tg++;
+          main.innerHTML = tn ? ("フリー練習： " + tn + "本中 " + tg + "本ゴール（" + Math.round(tg/tn*100) + "%）") : "まだ蹴っていません";
+          sub.textContent = "5本チャレンジ：4本以上で勝利（プロ超え）／ 3本はあと一歩でプロ平均";
+          win.innerHTML = "🏆 <b>勝ち方</b>：GKに止められず枠内に決める＝ゴール。プロの成功率は<b>74.2%</b>（5本中 約3.7本）。まずは<b>4本</b>を目指そう。";
+        }
+      }
+
+      /* ===== kicking ===== */
+      function setBusy(b){
+        busy = b;
+        var chActive = (typeof CH !== "undefined" && CH.active);
+        $("btnOne").disabled = b;
+        $("btn10").disabled = b || chActive; $("btn100").disabled = b || chActive;
+        $("btnReset").disabled = b;
+      }
+      var KNAME = { L:"左", C:"中央", R:"右" };
+      var ONAME = { goal:"GOAL!", save:"セーブ", off:"枠外" };
+      function describe(res){
+        var z = res.zone, k = res.keeper;
+        var keeperTxt = k === "C" ? "キーパーは中央に残った" : "キーパーは" + KNAME[k] + "へ飛んだ";
+        if (res.outcome === "goal"){
+          if (k !== "C" && ((k === "L" && z.col === 0) || (k === "R" && z.col === 2)))
+            return keeperTxt + "が、" + z.name + "へのボールには届かなかった。";
+          if (k === "C") return keeperTxt + "が、" + z.name + "へのボールは止められなかった。";
+          return keeperTxt + "。ボールは逆の" + z.name + "へ。";
+        }
+        if (res.outcome === "save"){
+          if (k === "C") return keeperTxt + "——読み勝ち。" + z.name + "へのボールを止められた。";
+          return keeperTxt + "。狙いを読まれて、" + z.name + "へのボールを止められた。";
+        }
+        return keeperTxt + "。ボールは" + z.name + "を狙ったが枠を外れた。";
+      }
+      function showResult(res, instant){
+        record(res);
+        $("lastKick").innerHTML = '<span class="tag ' + res.outcome + '">' +
+          (res.outcome === "goal" ? "ゴール" : res.outcome === "save" ? "セーブ" : "枠外") + "</span>" + describe(res) +
+          proCompareLine();
+        if (typeof challengeOnKick === "function") challengeOnKick(res);
+      }
+      /* pro comparison one-liner, shown after every kick */
+      function proCompareLine(){
+        var n = results.length, g = 0, i;
+        for (i=0;i<n;i++) if (results[i].outcome === "goal") g++;
+        if (!n) return "";
+        var mine = Math.round(g/n*100);
+        var verdict = mine > 74 ? "プロ超え！" : mine === 74 ? "プロとほぼ互角。" : "プロは74.2%——あと少し。";
+        return '<br><span style="font-size:13px">📊 あなた通算 <b>' + mine + '%</b>（' + n + '本中' + g + '本） vs プロ実績 <b>74.2%</b> ― ' + verdict + '</span>';
+      }
+      var timerRAF = null;
+      function runFlightTimer(){
+        var el = $("flightTimer");
+        el.classList.add("on");
+        var t0 = performance.now(), dur = 380; /* GK decision window: 0.38s */
+        function frame(now){
+          var p = Math.min(1, (now - t0) / dur);
+          var remain = (0.38 * (1 - p)).toFixed(2);
+          el.textContent = "⏱ GKの判断時間 残り " + remain + "秒";
+          if (p < 1) timerRAF = requestAnimationFrame(frame);
+          else el.textContent = "⏱ GKの判断時間 0.00秒 ― 間に合うか？";
+        }
+        timerRAF = requestAnimationFrame(frame);
+      }
+      function stopFlightTimerSoon(){
+        setTimeout(function(){ $("flightTimer").classList.remove("on"); if (timerRAF) cancelAnimationFrame(timerRAF); }, 650);
+      }
+      function animateKick(res, done){
+        if (reduced){
+          sndKick();
+          if (res.outcome === "goal") sndGoal(); else if (res.outcome === "save") sndSave(); else sndOff();
+          buzz(res.outcome === "goal" ? [40,60,40] : 60);
+          showResult(res, true); done && done(); return;
+        }
+        setBusy(true);
+        keeperHome();
+        ballEl.classList.remove("caught","bounce");
+        verdictEl.className = "verdict";
+        /* force reflow so transitions run from home */
+        void ballEl.offsetWidth;
+        sndKick(); buzz(25);
+        runFlightTimer();
+        keeperPose(res);
+        var scale = res.outcome === "off" ? 0.42 : 0.5;
+        ballEl.style.left = (res.x - 3.75) + "%";
+        ballEl.style.top = (res.y - 3.75 * 1.6) + "%";
+        ballEl.style.transform = "scale(" + scale + ")";
+        setTimeout(function(){
+          verdictEl.textContent = ONAME[res.outcome];
+          verdictEl.className = "verdict show " + res.outcome;
+          stopFlightTimerSoon();
+          if (res.outcome === "goal"){
+            goalframe.classList.remove("netshake"); void goalframe.offsetWidth; goalframe.classList.add("netshake");
+            var fl = $("flash"); fl.classList.remove("go"); void fl.offsetWidth; fl.classList.add("go");
+            sndGoal(); buzz([40,60,40,60,80]);
+          }
+          if (res.outcome === "save"){
+            /* GK catch: ball sticks to the keeper's gloves */
+            ballEl.classList.add("caught");
+            var kl = parseFloat(keeperEl.style.left) || 42.5, kt = parseFloat(keeperEl.style.top) || 33;
+            ballEl.style.left = (kl + 5.5) + "%";
+            ballEl.style.top = (kt + 6) + "%";
+            ballEl.style.transform = "scale(.48)";
+            sndSave(); buzz(90);
+          }
+          if (res.outcome === "off"){
+            /* post/bar clank + rebound bounce */
+            sndOff(); buzz([30,40,30]);
+            ballEl.classList.add("bounce");
+            ballEl.style.left = Math.max(2, Math.min(90, res.x - 3.75 + (res.x < 50 ? 7 : -7))) + "%";
+            ballEl.style.top = Math.min(88, res.y + 22) + "%";
+            ballEl.style.transform = "scale(.6) rotate(160deg)";
+            ballEl.style.opacity = "0.75";
+          }
+          showResult(res, false);
+          setTimeout(function(){ setBusy(false); done && done(); }, 480);
+        }, 500);
+      }
+      $("btnOne").addEventListener("click", function(){
+        if (busy) return;
+        animateKick(kickOnce(), null);
+      });
+
+      /* ===== flick / drag shooting ===== */
+      (function flick(){
+        var aimLine = $("aimLine"), aimChip = $("aimChip");
+        var dragging = false, moved = false, suppressClick = false, aimZoneId = null;
+        function toPct(e){
+          var r = pitch.getBoundingClientRect();
+          return { x: (e.clientX - r.left) / r.width * 100, y: (e.clientY - r.top) / r.height * 100 };
+        }
+        function zoneAt(p){
+          var col = Math.floor((p.x - GX0) / ((GX1-GX0)/3));
+          var row = Math.floor((p.y - GY0) / ((GY1-GY0)/3));
+          col = Math.max(0, Math.min(2, col)); row = Math.max(0, Math.min(2, row));
+          for (var i=0;i<ZONES.length;i++) if (ZONES[i].col === col && ZONES[i].row === row) return ZONES[i];
+          return S.zone;
+        }
+        function hideAim(){
+          aimLine.style.display = "none"; aimChip.classList.remove("on");
+        }
+        pitch.addEventListener("pointerdown", function(e){
+          if (busy) return;
+          dragging = true; moved = false; aimZoneId = null;
+          audio(); /* unlock audio on first touch */
+        });
+        window.addEventListener("pointermove", function(e){
+          if (!dragging || busy) return;
+          var p = toPct(e);
+          var dx = p.x - 50, dy = p.y - 91.7;
+          if (!moved && Math.sqrt(dx*dx + dy*dy) < 5) return;
+          moved = true;
+          var z = zoneAt(p);
+          if (z.id !== aimZoneId){ aimZoneId = z.id; selectZone(z.id, false); }
+          aimLine.setAttribute("x1", 50); aimLine.setAttribute("y1", 60.7);
+          aimLine.setAttribute("x2", Math.max(0, Math.min(100, p.x)));
+          aimLine.setAttribute("y2", Math.max(0, Math.min(66.25, p.y * 0.6625)));
+          aimLine.style.display = "";
+          aimChip.style.left = Math.max(12, Math.min(88, p.x)) + "%";
+          aimChip.style.top = Math.max(6, p.y) + "%";
+          aimChip.innerHTML = z.name + " ／ 成功率 <b>" + theory(z).toFixed(0) + "%</b><br>" + riskLabel(z);
+          aimChip.classList.add("on");
+        });
+        window.addEventListener("pointerup", function(){
+          if (!dragging) return;
+          dragging = false;
+          hideAim();
+          if (moved && !busy){
+            suppressClick = true;
+            setTimeout(function(){ suppressClick = false; }, 350);
+            animateKick(kickOnce(), null);
+          }
+          moved = false;
+        });
+        window.addEventListener("pointercancel", function(){ dragging = false; moved = false; hideAim(); });
+        pitch.addEventListener("click", function(e){
+          if (suppressClick){ e.stopPropagation(); e.preventDefault(); suppressClick = false; }
+        }, true);
+      })();
+      function hitBatch(n){
+        if (busy) return;
+        setBusy(true);
+        verdictEl.className = "verdict";
+        var i = 0, last = null;
+        var chunk = Math.max(1, Math.floor(n/10));
+        function step(){
+          for (var j=0;j<chunk && i<n;j++,i++){ last = kickOnce(); record(last); }
+          if (i < n) setTimeout(step, 40);
+          else {
+            if (last){
+              keeperPose(last);
+              ballEl.style.left = (last.x - 3.75) + "%";
+              ballEl.style.top = (last.y - 6) + "%";
+              ballEl.style.transform = "scale(.5)";
+              $("lastKick").innerHTML = '<span class="tag ' + last.outcome + '">' +
+                (last.outcome === "goal" ? "ゴール" : last.outcome === "save" ? "セーブ" : "枠外") + "</span>" +
+                n + "本まとめて蹴りました。最後の1本： " + describe(last);
+            }
+            setBusy(false);
+          }
+        }
+        step();
+      }
+      $("btn10").addEventListener("click", function(){ hitBatch(10); });
+      $("btn100").addEventListener("click", function(){ hitBatch(100); });
+      $("btnReset").addEventListener("click", function(){
+        if (busy) return;
+        results = []; perZone = {};
+        pitch.querySelectorAll(".dot").forEach(function(d){ d.remove(); });
+        keeperHome(); verdictEl.className = "verdict";
+        $("lastKick").textContent = "リセットしました。ゴールのマスをタップして狙いを決め、「蹴る」を押してください。";
+        updateStats(); renderMyHeat();
+      });
+
+      /* ===== assumptions + calibration tables (generated from the model) ===== */
+      (function buildTables(){
+        var html = "";
+        ZONES.forEach(function(z){
+          html += "<tr><td>" + z.name + '</td><td class="num">' + z.off + '%</td><td class="num">' +
+                  fmt1(saveAvg(z)) + '</td><td class="num"><b>' + fmt1(theory(z)) + "</b></td></tr>";
+        });
+        $("assumpBody").innerHTML = html;
+        function avg(list){ var s=0; list.forEach(function(z){ s += theory(z); }); return s/list.length; }
+        var rows = [[0,1,2],[3,4,5],[6,7,8]].map(function(ix){ return ix.map(function(i){ return ZONES[i]; }); });
+        $("chkAll").textContent = fmt1(avg(ZONES));
+        $("chkTop").textContent = fmt1(avg(rows[0]));
+        $("chkMid").textContent = fmt1(avg(rows[1]));
+        $("chkLow").textContent = fmt1(avg(rows[2]));
+        $("chkCenter").textContent = fmt1(avg([ZONES[1], ZONES[4], ZONES[7]]));
+        $("chkSide").textContent = fmt1(avg([ZONES[0], ZONES[3], ZONES[6]])) + "（左右対称）";
+      })();
+
+      /* ===== 5-kick challenge + share card ===== */
+      var CH = { active:false, kicks:[], streak:0, best:0 };
+      function chGoals(){ var g=0; CH.kicks.forEach(function(k){ if(k.outcome==="goal") g++; }); return g; }
+      function renderChProgress(){
+        var dots = $("chDots"); dots.innerHTML = "";
+        for (var i=0;i<5;i++){
+          var d = document.createElement("div"); d.className = "ch-dot";
+          var k = CH.kicks[i];
+          if (k){ d.classList.add(k.outcome); d.textContent = k.outcome==="goal" ? "⚽" : k.outcome==="save" ? "セーブ" : "枠外"; }
+          else if (CH.active && i === CH.kicks.length){ d.classList.add("next"); d.textContent = i+1; }
+          else d.textContent = i+1;
+          dots.appendChild(d);
+        }
+        $("chScore").textContent = chGoals() + " / " + CH.kicks.length + "（全5本）";
+        if (typeof updateHUD === "function") updateHUD();
+        $("chStreak").textContent = CH.streak;
+        $("chLeft").textContent = CH.active ? ("あと" + (5 - CH.kicks.length) + "本 ― フリックで蹴ろう") : "終了";
+        var n = CH.kicks.length;
+        if (n){
+          var mine = Math.round(chGoals()/n*100);
+          $("chProLine").innerHTML = "いまのあなた <b>" + mine + "%</b>（" + n + "本中" + chGoals() + "本） vs プロ実績 <b>74.2%</b> ― " +
+            (mine > 74 ? "プロ超えペース！" : "プロは5本中約3.7本入れる計算。") +
+            " 最高連続成功は <b>" + CH.best + "本</b>。";
+        }
+      }
+      function startChallenge(){
+        sndWhistle(); buzz(30);
+        CH.active = true; CH.kicks = []; CH.streak = 0; CH.best = 0;
+        $("resultPanel").classList.remove("on");
+        $("chProgress").classList.add("on");
+        $("btnChallenge").textContent = "🔄 チャレンジ中…（リスタート）";
+        $("btn10").disabled = true; $("btn100").disabled = true;
+        renderChProgress();
+        $("lastKick").innerHTML = "<b>5本チャレンジ開始！</b> ボールを狙いたい方向へ<b>フリック</b>して蹴ってください（マスで狙い＋「蹴る」ボタンでもOK）。4本以上で勝利です。";
+        document.querySelector(".stage").scrollIntoView({ behavior: reduced ? "auto" : "smooth", block:"start" });
+      }
+      function challengeOnKick(res){
+        if (!CH.active) return;
+        CH.kicks.push(res);
+        if (res.outcome === "goal"){ CH.streak++; if (CH.streak > CH.best) CH.best = CH.streak; }
+        else CH.streak = 0;
+        renderChProgress();
+        if (CH.kicks.length >= 5) finishChallenge();
+      }
+      function finishChallenge(){
+        CH.active = false;
+        sndWhistle(); if (chGoals() >= 3) setTimeout(sndGoal, 250); buzz([50,60,50,60,100]);
+        $("btnChallenge").textContent = "▶ 5本チャレンジ開始";
+        $("btn10").disabled = false; $("btn100").disabled = false;
+        var g = chGoals(), mine = Math.round(g/5*100);
+        $("resScore").textContent = g;
+        $("resProLine").innerHTML = "あなたの成功率 <b>" + mine + "%</b> vs プロ実績 <b>74.2%</b>（実データ1,557本） ― " +
+          (g >= 4 ? "🏆 勝利！プロ超えです。5本中" + g + "本は文句なしの決定力。" :
+           g === 3 ? "あと一歩でプロ平均！プロ平均は約3.7本。あと1本で勝利（プロ超え）でした。" :
+                      "プロ平均は5本中約3.7本。上段は止められにくい——データが示す狙いどころで再戦を。") +
+          " 最高連続成功 <b>" + CH.best + "本</b>。";
+        drawShareCard();
+        $("resultPanel").classList.add("on");
+        $("shareMsg").textContent = "";
+        setTimeout(function(){ $("resultPanel").scrollIntoView({ behavior: reduced ? "auto" : "smooth", block:"start" }); }, 350);
+      }
+      function shareText(){
+        var g = chGoals(), mine = Math.round(g/5*100);
+        return "PK5本チャレンジで " + g + "/5 ゴール！⚽\n成功率" + mine + "% vs プロ実績74.2%（実データ1,557本）\nGKの判断可能時間は約0.38秒しかない\nあなたは何本決められる？\n#図解スポーツ #PKシミュレーター";
+      }
+      function drawShareCard(){
+        var cv = $("shareCanvas"), ctx = cv.getContext("2d");
+        var g = chGoals(), mine = Math.round(g/5*100);
+        ctx.fillStyle = "#14532d"; ctx.fillRect(0,0,1080,1080);
+        ctx.fillStyle = "#2e7d3b"; ctx.fillRect(0,700,1080,380);
+        ctx.strokeStyle = "rgba(255,255,255,.25)"; ctx.lineWidth = 3;
+        for (var s=0;s<4;s++){ ctx.beginPath(); ctx.moveTo(s*270,700); ctx.lineTo(s*270,1080); ctx.stroke(); }
+        ctx.fillStyle = "#ffffff"; ctx.textAlign = "center";
+        ctx.font = "900 54px 'Noto Sans JP',sans-serif";
+        ctx.fillText("PK 5本チャレンジ", 540, 110);
+        ctx.font = "700 30px 'Noto Sans JP',sans-serif"; ctx.fillStyle = "#bfe3c8";
+        ctx.fillText("図解スポーツ ｜ サッカーPKシミュレーター", 540, 160);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "900 260px 'Noto Sans JP',sans-serif";
+        ctx.fillText(g + " / 5", 540, 430);
+        ctx.font = "900 44px 'Noto Sans JP',sans-serif";
+        ctx.fillText("ゴール！", 540, 505);
+        /* per-kick marks */
+        CH.kicks.forEach(function(k,i){
+          var x = 240 + i*150, y = 590;
+          ctx.beginPath(); ctx.arc(x,y,52,0,Math.PI*2);
+          ctx.fillStyle = k.outcome==="goal" ? "#d92b2b" : k.outcome==="save" ? "#c98400" : "#2f7fc4";
+          ctx.fill();
+          ctx.fillStyle = "#fff"; ctx.font = "900 30px 'Noto Sans JP',sans-serif";
+          ctx.fillText(k.outcome==="goal" ? "GOAL" : k.outcome==="save" ? "セーブ" : "枠外", x, y+11);
+        });
+        /* zone distribution mini-grid */
+        var counts = {}; CH.kicks.forEach(function(k){ counts[k.zone.id] = (counts[k.zone.id]||0)+1; });
+        var gx = 90, gy = 740, cw = 90, chh = 62;
+        ctx.strokeStyle = "#fff"; ctx.lineWidth = 4; ctx.strokeRect(gx,gy,cw*3,chh*3);
+        ZONES.forEach(function(z){
+          var x = gx + z.col*cw, y = gy + z.row*chh, c = counts[z.id]||0;
+          if (c){ ctx.fillStyle = "rgba(217,43,43,.75)"; ctx.fillRect(x,y,cw,chh);
+            ctx.fillStyle = "#fff"; ctx.font = "900 36px 'Noto Sans JP',sans-serif"; ctx.fillText("×"+c, x+cw/2, y+chh/2+13); }
+          ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.font = "700 19px 'Noto Sans JP',sans-serif";
+          if (!c) ctx.fillText(z.name, x+cw/2, y+chh/2+7);
+        });
+        ctx.textAlign = "left"; ctx.fillStyle = "#fff";
+        ctx.font = "900 40px 'Noto Sans JP',sans-serif";
+        ctx.fillText("狙ったゾーン分布", gx, gy-24);
+        /* vs pro */
+        ctx.font = "900 46px 'Noto Sans JP',sans-serif";
+        ctx.fillText("あなた " + mine + "%", 440, 830);
+        ctx.font = "700 38px 'Noto Sans JP',sans-serif"; ctx.fillStyle = "#bfe3c8";
+        ctx.fillText("プロ実績 74.2%（1,557本）", 440, 890);
+        ctx.fillStyle = "#fff"; ctx.font = "900 40px 'Noto Sans JP',sans-serif";
+        ctx.fillText(mine > 74 ? "→ プロ超え！" : "→ プロまであと少し", 440, 950);
+        /* hook */
+        ctx.textAlign = "center"; ctx.fillStyle = "#ffe9a8";
+        ctx.font = "900 42px 'Noto Sans JP',sans-serif";
+        ctx.fillText("GKの判断可能時間は約0.38秒しかない", 540, 1040);
+        try { $("cardPreview").src = cv.toDataURL("image/png"); } catch(e){}
+      }
+      function canvasBlob(cb){ var cv = $("shareCanvas"); if (cv.toBlob) cv.toBlob(cb, "image/png"); else cb(null); }
+      $("btnChallenge").addEventListener("click", startChallenge);
+      $("btnRematch").addEventListener("click", startChallenge);
+      $("btnFree").addEventListener("click", function(){
+        $("resultPanel").classList.remove("on");
+        document.querySelector(".stage").scrollIntoView({ behavior: reduced ? "auto" : "smooth" });
+      });
+      $("btnCopyText").addEventListener("click", function(){
+        var t = shareText();
+        if (navigator.clipboard && navigator.clipboard.writeText){
+          navigator.clipboard.writeText(t).then(function(){ $("shareMsg").textContent = "シェア文をコピーしました。そのままSNSに貼れます。"; },
+            function(){ $("shareMsg").textContent = t; });
+        } else { $("shareMsg").textContent = t; }
+      });
+      $("btnShare").addEventListener("click", function(){
+        canvasBlob(function(blob){
+          var file = null;
+          try { if (blob) file = new File([blob], "pk-challenge-result.png", { type:"image/png" }); } catch(e){}
+          if (file && navigator.canShare && navigator.canShare({ files:[file] }) && navigator.share){
+            navigator.share({ files:[file], text: shareText(), title:"PK5本チャレンジ結果" })
+              .then(function(){ $("shareMsg").textContent = "共有しました！"; })
+              .catch(function(){});
+          } else if (blob){
+            var a = document.createElement("a");
+            a.href = URL.createObjectURL(blob); a.download = "pk-challenge-result.png";
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(shareText()).catch(function(){});
+            $("shareMsg").textContent = "結果カード画像をダウンロードしました（シェア文もコピー済み）。SNSにそのまま投稿できます。";
+          } else {
+            $("shareMsg").textContent = "画像を生成できませんでした。シェア文コピーをお使いください。";
+          }
+        });
+      });
+
+      /* ===== init ===== */
+      keeperHome();
+      refreshZoneUI();
+      renderMyHeat();
+    })();
+    </script>
+  </body>
+</html>
